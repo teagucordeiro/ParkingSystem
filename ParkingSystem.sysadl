@@ -1,15 +1,1160 @@
-Model SysADLModel ; package SysADL.types { value type Int { } value type Boolean { } value type String { } value type Void { } value type Real { } dimension Currency unit BRL { dimension = Currency } value type Currency { dimension = Currency } value type BRLCurrency extends Currency { unit = BRL dimension = Currency } dimension Time unit Minutes { dimension = Time } value type Time { dimension = Time } value type MinutesTime extends Time { unit = Minutes dimension = Time } enum AccessType { Entry , Exit } enum PaymentMethod { Card , Cash } enum PaymentStatus { Approved , Denied } enum GateCommand { Open , Close } value type Plate extends String { } value type Timestamp extends String { }  datatype Charge { attributes : plate : Plate ; stay : MinutesTime ; amount : BRLCurrency ; } datatype PaymentRequest { attributes : plate : Plate ; method : PaymentMethod ; } datatype Payment { attributes : plate : Plate ; amount : BRLCurrency ; status : PaymentStatus ; time : Timestamp ; } datatype AccessEvent { attributes : plate : Plate ; time : Timestamp ; accessType : AccessType ; laneId : LaneId ; } datatype Occupancy { attributes : occupied : Capacity ; available : Capacity ; } value type Capacity extends Int { } datatype SystemConfig { attributes : capacity : Capacity ; hourlyRate : BRLCurrency ; } value type LaneId extends Int { } enum PresenceState { VehiclePresent , Clear } enum GateState { Opened , Closed } enum DecisionResult { Authorized , DeniedFull , DeniedUnpaid } datatype StayRecord { attributes : plate : Plate ; entryTIme : Timestamp ; referenceTime : Timestamp ; } datatype EntryRecord { attributes : plate : Plate ; entryTime : Timestamp ; exitTime : Timestamp ; paidAt : Timestamp ; } datatype PlateReading { attributes : plate : Plate ; time : Timestamp ; } datatype AccessDecision { attributes : plate : Plate ; laneId : LaneId ; result : DecisionResult ; } } Requirement ParkingManagementFR ( 1 ) { text = "The system must manage vehicle entry and exit, capacity configuration, and automated payment for various types of parking facilities." satisfied by ParkingSystemComponents.ParkingSystem ; Requirement ManageVehicleAccessFR ( 1.1 ) { text = "The system must control physical access gates based on occupancy status and payment validation." Requirement DetectVehicleFR ( 1.1.1 ) { text = "The system must detect vehicle arrival at entry/exit lanes and capture the plate identifier." satisfied by ParkingSystemComponents.InductiveLoopDetectorCP , ParkingSystemComponents.PlateRecognitionCameraCP ; derive ManageVehicleAccessFR ; } Requirement ControlOccupancyFR ( 1.1.2 ) { text = "The system must monitor occupied parking spaces in real time, update availability displays, and block entry when maximum capacity is reached." satisfied by ParkingSystemComponents.DisplayBoardCP , ParkingSystemComponents.AccessControlManagerCP ; derive ManageVehicleAccessFR ; } } Requirement AutomatedPaymentFR ( 1.2 ) { text = "The system must handle complete financial transactions for parking stays." Requirement CalculateTariffFR ( 1.2.1 ) { text = "The system must calculate the fee based on entry timestamp, current timestamp, and rate table." satisfied by ParkingSystemComponents.TariffCalculatorCP ; derive AutomatedPaymentFR ; } Requirement ProcessPaymentAndReleaseFR ( 1.2.2 ) { text = "The system must collect payment at a payment station (card/cash), confirm financial authorization, and authorize the exit at the barrier." satisfied by ParkingSystemComponents.PaymentStationCP , ParkingSystemComponents.PaymentServiceCP , ParkingSystemComponents.AccessControlManagerCP ; derive AutomatedPaymentFR ; } } Requirement ConfigureCapacityAndVenueFR ( 1.3 ) { text = "The system must allow administrators to configure capacity limits, rate schedules, and operational rules for diverse venue sizes." satisfied by ParkingSystemComponents.AdminWorkstationCP ; } Requirement ProvideUserInterfaceFR ( 1.4 ) { text = "The system must provide interfaces for driver interaction at terminals and administrative management." satisfied by ParkingSystemComponents.DisplayBoardCP , ParkingSystemComponents.AdminWorkstationCP , ParkingSystemComponents.PaymentStationCP , ParkingSystemComponents.TouchscreenCP ; } } package ParkingSystemComponents { import SysADL.types ; import ParkingSystemConnectors ; import ParkingSystemPorts ;  boundary
-	component def BarrierGateCP { ports :  command : CommandIPT ; state : StateOPT ; } boundary
-	component def DisplayBoardCP { ports :  occupancy : OccupancyIPT ; }
-	component def CashAcceptorCP { ports : order : OrderIPT ; result : ResultOPT ; } component def ParkingSystem { configuration { components :       ParkingServerCP : ParkingServerCP { using ports : accessEvent : AccessEventIPT ; accessDecision : AccessDecisionOPT ; plateQuery : PlateQueryIPT ; charge : ChargeOPT ; payment : PaymentIPT ; occupancy : OccupancyOPT ; config : ConfigIPT ; } PaymentStationCP : PaymentStationCP { using ports : plate : PlateQueryOPT ; charge : ChargeIPT ; payment : PaymentOPT ; } entryLane : AccessLaneCP { using ports : accessEvent : AccessEventOPT ; accessDecision : AccessDecisionIPT ; } exitLane : AccessLaneCP { using ports : accessEvent : AccessEventOPT ; accessDecision : AccessDecisionIPT ; } } } boundary
-	component def InductiveLoopDetectorCP { ports : presence : PresenceOPT ; }
-	component def PlateRecognitionCameraCP { ports : trigger : TriggerIPT ; reading : ReadingOPT ; }
-	component def AccessControlManagerCP { ports : accessEvent : AccessEventIPT ; accessDecision : AccessDecisionOPT ; plateQuery : PlateQueryIPT ; saveRecord : SaveRecordOPT ; queryRecord : QueryRecordOPT ; foundRecord : FoundRecordIPT ; stay : StayOPT ; confirmedPayment : ConfirmedPaymentIPT ; occupancy : OccupancyOPT ; config : ConfigIPT ; }
-	component def TariffCalculatorCP { ports : stay : StayIPT ; systemConfig : ConfigIPT ; charge : ChargeOPT ; } component def PaymentStationCP { ports : plate : PlateQueryOPT ; charge : ChargeIPT ; payment : PaymentOPT ; }
-	component def PaymentServiceCP { ports : charge : ChargeIPT ; payment : PaymentIPT ; confirmedPayment : ConfirmedPaymentOPT ; }
-	component def AdminWorkstationCP { ports : systemConfig : ConfigOPT ; }
-	component def TouchscreenCP { ports : charge : ChargeIPT ; plate : PlateQueryOPT ; cardOrder : ChargeOPT ; cashOrder : ChargeOPT ; cardResult : CardResultIPT ; cashresult : CashResultIPT ; payment : PaymentOPT ; }
-	component def LaneControllerCP { ports : presence : PresenceIPT ; plate : PlateIPT ; gateCommand : GateCommandOPT ; gateState : GateStateIPT ; accessEvent : AccessEventOPT ; accessDecision : AccessDecisionIPT ; }
-	component def AccessLaneCP { ports : accessEvent : AccessEventOPT ; accessDecision : AccessDecisionIPT ; }
-	component def CardTerminalCP { ports : order : OrderIPT ; result : ResultOPT ; }
-	component def ParkingServerCP { ports : accessEvent : AccessEventIPT ; accessDecision : AccessDecisionOPT ; plateQuery : PlateQueryIPT ; charge : ChargeOPT ; payment : PaymentIPT ; occupancy : OccupancyOPT ; config : ConfigIPT ; } } Requirement QualityNFR ( 2 ) { text = "The system must satisfy availability, scalability, security, and reliability quality concerns." satisfied by ParkingSystemComponents.ParkingSystem ; }  Requirement Availability24x7NFR ( 2.1 ) { text = "The system must operate continuously 24 hours a day, 7 days a week without interruption." derive QualityNFR ; }       package ParkingSystemConnectors { import ParkingSystemPorts ;            connector def PresenceSignalCN { participants : ~ source : PresenceOPT ; ~ destination : PresenceIPT ; flows : PresenceState from source to destination }  connector def PlateReadingCN { participants : ~ source : ReadingOPT ; ~ destination : PlateIPT ; flows : PlateReading from source to destination }  connector def GateCommandCN { participants : ~ source : GateCommandOPT ; ~ destination : CommandIPT ; flows : GateCommand from source to destination }  connector def GateStateCN { participants : ~ source : StateOPT ; ~ destination : GateStateIPT ; flows : GateState from source to destination }  connector def AccessEventCN { participants : ~ source : AccessEventOPT ; ~ destination : AccessEventIPT ; flows : AccessEvent from source to destination }  connector def AccessDecisionCN { participants : ~ source : AccessDecisionOPT ; ~ destination : AccessDecisionIPT ; flows : AccessDecision from source to destination }  connector def PlateQueryCN { participants : ~ source : PlateQueryOPT ; ~ destination : PlateQueryIPT ; flows : Plate from source to destination }  connector def ChargeCN { participants : ~ source : ChargeOPT ; ~ destination : ChargeIPT ; flows : Charge from source to destination }  connector def PaymentOrderCN { participants : ~ source : ChargeOPT ; ~ destination : ChargeIPT ; flows : Charge from source to destination }  connector def PaymentCN { participants : ~ source : PaymentOPT ; ~ destination : PaymentIPT ; flows : Payment from source to destination }  connector def OccupancyCN { participants : ~ source : OccupancyOPT ; ~ destination : OccupancyIPT ; flows : Occupancy from source to destination } connector def ConfigCN { participants : ~ source : ConfigOPT ; ~ destination : ConfigIPT ; flows : SystemConfig from source to destination } connector def RecordCN { participants : ~ source : SaveRecordOPT ; ~ destination : FoundRecordIPT ; flows : EntryRecord from source to destination } connector def StayConnector { participants : ~ source : StayOPT ; ~ destination : StayIPT ; flows : StayRecord from source to destination } } package ParkingSystemPorts { import SysADL.types ;      port def ChargeIPT { flow in Charge }   port def CommandIPT { flow in GateCommand }  port def GateCommandOPT { flow out GateCommand }     port def PaymentIPT { flow in Payment } port def OccupancyOPT { flow out Occupancy }  port def ConfigIPT { flow in SystemConfig } port def ChargeOPT { flow out Charge } port def PaymentRequestIPT { flow in PaymentRequest } port def PaymentOPT { flow out Payment } port def PresenceOPT { flow out PresenceState } port def PresenceIPT { flow in PresenceState }  port def TriggerIPT { flow in PresenceState }  port def ReadingOPT { flow out PlateReading }  port def StateOPT { flow out GateState }  port def PlateIPT { flow in PlateReading } port def GateStateIPT { flow in GateState } port def AccessEventOPT { flow out AccessEvent }  port def AccessDecisionIPT { flow in AccessDecision } port def PlateQueryOPT { flow out Plate } port def CardResultIPT { flow in Payment } port def CashResultIPT { flow in Payment } port def PaymentOPT { flow out Payment } port def OrderIPT { flow in Charge } port def ResultOPT { flow out Payment } port def OccupancyIPT { flow in Occupancy } port def ConfigOPT { flow out SystemConfig } port def AccessEventIPT { flow in AccessEvent } port def AccessDecisionOPT { flow out AccessDecision } port def PlateQueryIPT { flow in Plate } port def ChargeOPT { flow out Charge } port def ConfigIPT { flow in SystemConfig } port def SaveRecordOPT { flow out EntryRecord } port def QueryRecordOPT { flow out Plate } port def FoundRecordIPT { flow in EntryRecord } port def StayOPT { flow out StayRecord } port def confirmedPaymentIPT { flow in Payment } port def StayIPT { flow in StayRecord } port def ConfirmedPaymentIPT { flow in Payment } port def ConfirmedPaymentOPT { flow out Payment } port def SaveIPT { flow in EntryRecord } port def QueryIPT { flow in Plate } }
+Model SysADLModel ;
+
+// =====================================================================
+// 1. VALUE TYPES E DATA TYPES
+// =====================================================================
+package SysADL.types {
+// ---- Tipos base ----
+// sysadl-studio:structural:SysADL_types:valuetype:Int
+value type Int {}
+// sysadl-studio:structural:SysADL_types:valuetype:String
+value type String {}
+
+  // ---- Moeda ----
+
+// sysadl-studio:structural:SysADL_types:unit:BRL
+unit BRL { dimension = CurrencyDim }
+// sysadl-studio:structural:SysADL_types:valuetype:Currency
+value type Currency { dimension = CurrencyDim }
+// sysadl-studio:structural:SysADL_types:valuetype:BRLCurrency
+value type BRLCurrency extends Currency { unit = BRL dimension = CurrencyDim }
+
+// sysadl-studio:structural:SysADL_types:dimension:TimeDim
+dimension TimeDim {}
+// sysadl-studio:structural:SysADL_types:unit:Minutes
+unit Minutes { dimension = TimeDim }
+// sysadl-studio:structural:SysADL_types:valuetype:Time
+value type Time { dimension = TimeDim }
+// sysadl-studio:structural:SysADL_types:valuetype:MinutesTime
+value type MinutesTime extends Time { unit = Minutes dimension = TimeDim }
+
+  // ---- Value types de dominio ----
+// sysadl-studio:structural:SysADL_types:valuetype:Plate
+value type Plate extends String {}
+// sysadl-studio:structural:SysADL_types:valuetype:Timestamp
+value type Timestamp extends String {}
+// sysadl-studio:structural:SysADL_types:valuetype:Capacity
+value type Capacity extends Int {}
+// sysadl-studio:structural:SysADL_types:valuetype:LaneId
+value type LaneId extends Int {}
+
+  // ---- Enumeracoes ----
+// sysadl-studio:structural:SysADL_types:enum:AccessType
+enum AccessType { Entry, Exit }
+// sysadl-studio:structural:SysADL_types:enum:PaymentStatus
+enum PaymentStatus { Approved, Denied }
+// sysadl-studio:structural:SysADL_types:enum:GateCommand
+enum GateCommand { Open, Close }
+// sysadl-studio:structural:SysADL_types:enum:PresenceState
+enum PresenceState { VehiclePresent, Clear }
+// sysadl-studio:structural:SysADL_types:enum:GateState
+enum GateState { Opened, Closed }
+// sysadl-studio:structural:SysADL_types:enum:DecisionResult
+enum DecisionResult { Authorized, DeniedFull, DeniedUnpaid }
+
+  // ---- Data types (mensagens que trafegam nas portas) ----
+// sysadl-studio:structural:SysADL_types:datatype:PlateReading
+datatype PlateReading {
+    attributes: plate : Plate; time : Timestamp;
+}
+// sysadl-studio:structural:SysADL_types:datatype:AccessEvent
+datatype AccessEvent {
+    attributes: plate : Plate; time : Timestamp; accessType : AccessType; laneId : LaneId;
+}
+// sysadl-studio:structural:SysADL_types:datatype:AccessDecision
+datatype AccessDecision {
+    attributes: plate : Plate; laneId : LaneId; result : DecisionResult;
+}
+
+
+// sysadl-studio:structural:SysADL_types:datatype:Charge
+datatype Charge {
+    attributes: plate : Plate; stay : MinutesTime; amount : BRLCurrency;
+}
+// sysadl-studio:structural:SysADL_types:datatype:Payment
+datatype Payment {
+    attributes: plate : Plate; amount : BRLCurrency; status : PaymentStatus; time : Timestamp;
+}
+// sysadl-studio:structural:SysADL_types:datatype:Occupancy
+datatype Occupancy {
+    attributes: occupied : Capacity; available : Capacity;
+}
+// sysadl-studio:structural:SysADL_types:datatype:SystemConfig
+datatype SystemConfig {
+    attributes: capacity : Capacity; hourlyRate : BRLCurrency;
+}
+
+
+// sysadl-studio:structural:SysADL_types:valuetype:Boolean
+value type Boolean {}
+
+
+// sysadl-studio:structural:SysADL_types:datatype:ParkingSession
+datatype ParkingSession {
+    attributes: plate : Plate; entryTIme : Timestamp; paidAt : Timestamp; exitTime : Timestamp;
+}
+
+// sysadl-studio:structural:SysADL_types:datatype:StayQuery
+datatype StayQuery {
+    attributes: plate : Plate; entryTime : Timestamp; referenceTime : Timestamp;
+}
+
+// sysadl-studio:structural:SysADL_types:datatype:PixQrCode
+datatype PixQrCode {
+    attributes: plate : Plate; amount : BRLCurrency; payload : PayloadQRCode;
+}
+
+
+// sysadl-studio:structural:SysADL_types:valuetype:PayloadQRCode
+value type PayloadQRCode extends String {}
+
+
+// sysadl-studio:structural:SysADL_types:dimension:CurrencyDim
+dimension CurrencyDim {}
+
+
+// sysadl-studio:structural:SysADL_types:datatype:AccessOutcome
+datatype AccessOutcome {
+    attributes: decision : AccessDecision; event : AccessEvent;
+}
+}
+
+// =====================================================================
+// 2. DIAGRAMA DE REQUISITOS
+// =====================================================================
+Requirement ParkingManagementFR ( 1 ) {
+	text = "	The system must manage vehicle entry and exit, capacity configuration and automated payment."
+	satisfied by ParkingSystemComponents.ParkingSystem;
+	Requirement ManageVehicleAccessFR ( 1.1 ) {
+		text = "The system must control physical access based on occupancy and payment status."
+		Requirement DetectVehicleFR ( 1.1.1 ) {
+			text = "The system must detect a vehicle at a lane and capture its plate."
+			satisfied by ParkingSystemComponents.InductiveLoopDetectorCP, ParkingSystemComponents.LprCameraCP, ParkingSystemComponents.PlateRecognitionCameraCP, ParkingSystemComponents.LaneControllerCP;
+			derive ManageVehicleAccessFR;
+		}
+		Requirement ControlOccupancyFR ( 1.1.2 ) {
+			text = "The system must track occupied spaces, update the display, and deny entry when the parking is full."
+			satisfied by ParkingSystemComponents.LedVacancySignCP, ParkingSystemComponents.AccessControlManagerCP, ParkingSystemComponents.DisplayBoardCP, ParkingSystemComponents.OccupancyCounterCP;
+			derive ManageVehicleAccessFR;
+		}
+	}
+	Requirement AutomatedPaymentFR ( 1.2 ) {
+		text = "The system must handle the financial transaction of a parking stay."
+		Requirement CalculateTariffFR ( 1.2.1 ) {
+			text = "The system must calculate the fee from entry time, current time and hourly rate."
+			satisfied by ParkingSystemComponents.TariffCalculatorCP;
+			derive AutomatedPaymentFR;
+		}
+		Requirement ProcessPaymentAndReleaseFR ( 1.2.2 ) {
+			text = "The system must collect payment (card or PIX) at a payment station, confirm it, and allow the exit of paid plates."
+			satisfied by ParkingSystemComponents.PayOnFootStationCP, ParkingSystemComponents.PaymentGatewayCP, ParkingSystemComponents.AccessControlManagerCP, ParkingSystemComponents.TouchscreenCP, ParkingSystemComponents.EmvCardTerminalCP, ParkingSystemComponents.PixQrCodeModuleCP;
+			derive AutomatedPaymentFR;
+		}
+	}
+	Requirement ConfigureCapacityAndVenueFR ( 1.3 ) {
+		text = "The system must allow the administrator to configure capacity and hourly rate."
+		satisfied by ParkingSystemComponents.AdminWorkstationCP;
+	}
+	Requirement ProvideUserInterfaceFR ( 1.4 ) {
+		text = "The system must provide interfaces for driver interaction (vacancy sign and payment terminal) and for administrative management."
+		satisfied by ParkingSystemComponents.LedVacancySignCP, ParkingSystemComponents.AdminWorkstationCP, ParkingSystemComponents.PayOnFootStationCP, ParkingSystemComponents.TouchscreenCP, ParkingSystemComponents.DisplayBoardCP;
+	}
+}
+
+Requirement RegisterStayFR ( 1.1.4 ) {
+	text = "The system must keep a traceable history of every stay (plate, entry, payment and exit times), so that tariff calculation, exit validation and later audits are possible."
+	satisfied by ParkingSystemComponents.ParkingDatabaseCP;
+	derive ParkingManagementFR.ManageVehicleAccessFR;
+}
+Requirement ControlGateFR ( 1.1.3 ) {
+	text = "The system must open the barrier only when access is authorized and close it after passage."
+	satisfied by ParkingSystemComponents.LaneControllerCP, ParkingSystemComponents.AccessControlManagerCP, ParkingSystemComponents.BarrierGateCP;
+	derive ParkingManagementFR.ManageVehicleAccessFR;
+}
+Requirement ScalabilityNFR ( 2.2.1 ) {
+	text = "The system must support parking areas of different sizes, from small buildings to large arenas, by adding lanes and by changing configuration values."
+	satisfied by ParkingSystemComponents.ParkingSystem;
+}
+Requirement ScalableLanesNFR ( 2.1 ) {
+	text = "Entry and exit lanes must be addable as new instances of the same lane component; each new lane adds only one pair of ports (event and decision) to the server."
+	satisfied by ParkingSystemComponents.AccessLaneCP, ParkingSystemComponents.ParkingServerCP, ParkingSystemComponents.AccessControlManagerCP;
+	derive ScalabilityNFR;
+}
+Requirement ConfigurableSizeNFR ( 2.2 ) {
+	text = "Capacity and hourly rate must be changed through configuration only."
+	satisfied by ParkingSystemComponents.OccupancyCounterCP, ParkingSystemComponents.TariffCalculatorCP, ParkingSystemComponents.AdminWorkstationCP;
+	derive ScalabilityNFR;
+}
+
+// =====================================================================
+// 3. PORTAS (BDD) - sufixo OPT = saida, IPT = entrada
+// =====================================================================
+package ParkingSystemPorts {
+    import SysADL.types;
+
+// Sensores e atuadores da faixa
+// sysadl-studio:structural:ParkingSystemPorts:port:PresenceOPT
+port def PresenceOPT {
+    flow out PresenceState
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:PresenceIPT
+port def PresenceIPT {
+    flow in PresenceState
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:TriggerOPT
+port def TriggerOPT {
+    flow out PresenceState
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:TriggerIPT
+port def TriggerIPT {
+    flow in PresenceState
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ReadingOPT
+port def ReadingOPT {
+    flow out PlateReading
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:PlateIPT
+port def PlateIPT {
+    flow in PlateReading
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:GateCommandOPT
+port def GateCommandOPT {
+    flow out GateCommand
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:CommandIPT
+port def CommandIPT {
+    flow in GateCommand
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:StateOPT
+port def StateOPT {
+    flow out GateState
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:GateStateIPT
+port def GateStateIPT {
+    flow in GateState
+}
+
+  // Faixa <-> servidor
+// sysadl-studio:structural:ParkingSystemPorts:port:AccessEventOPT
+port def AccessEventOPT {
+    flow out AccessEvent
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:AccessEventIPT
+port def AccessEventIPT {
+    flow in AccessEvent
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:AccessDecisionOPT
+port def AccessDecisionOPT {
+    flow out AccessDecision
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:AccessDecisionIPT
+port def AccessDecisionIPT {
+    flow in AccessDecision
+}
+
+  // Pagamento
+// sysadl-studio:structural:ParkingSystemPorts:port:PlateQueryOPT
+port def PlateQueryOPT {
+    flow out Plate
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:PlateQueryIPT
+port def PlateQueryIPT {
+    flow in Plate
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ChargeOPT
+port def ChargeOPT {
+    flow out Charge
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ChargeIPT
+port def ChargeIPT {
+    flow in Charge
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:PaymentOPT
+port def PaymentOPT {
+    flow out Payment
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:PaymentIPT
+port def PaymentIPT {
+    flow in Payment
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ConfirmedPaymentOPT
+port def ConfirmedPaymentOPT {
+    flow out Payment
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ConfirmedPaymentIPT
+port def ConfirmedPaymentIPT {
+    flow in Payment
+}
+
+  // Dispositivos de pagamento (cartao e dinheiro)
+
+
+  // Dentro do servidor
+
+
+  // Ocupacao e configuracao
+// sysadl-studio:structural:ParkingSystemPorts:port:OccupancyOPT
+port def OccupancyOPT {
+    flow out Occupancy
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:OccupancyIPT
+port def OccupancyIPT {
+    flow in Occupancy
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ConfigOPT
+port def ConfigOPT {
+    flow out SystemConfig
+}
+// sysadl-studio:structural:ParkingSystemPorts:port:ConfigIPT
+port def ConfigIPT {
+    flow in SystemConfig
+}
+
+
+// sysadl-studio:structural:ParkingSystemPorts:port:FoundRecordIPT
+port def FoundRecordIPT {
+    flow in ParkingSession
+}
+
+
+// sysadl-studio:structural:ParkingSystemPorts:port:StayOPT
+port def StayOPT {
+    flow out StayQuery
+}
+
+// sysadl-studio:structural:ParkingSystemPorts:port:StayIPT
+port def StayIPT {
+    flow in StayQuery
+}
+
+
+// sysadl-studio:structural:ParkingSystemPorts:port:FoundRecordOPT
+port def FoundRecordOPT {
+    flow out ParkingSession
+}
+
+
+// sysadl-studio:structural:ParkingSystemPorts:port:PixQrCodeOPT
+port def PixQrCodeOPT {
+    flow out PixQrCode
+}
+
+// sysadl-studio:structural:ParkingSystemPorts:port:PixQrCodeIPT
+port def PixQrCodeIPT {
+    flow in PixQrCode
+}
+}
+
+// =====================================================================
+// 4. CONECTORES (BDD) - um por tipo de dado que trafega
+// =====================================================================
+package ParkingSystemConnectors {
+    import SysADL.types;
+    import ParkingSystemPorts;
+
+// sysadl-studio:structural:ParkingSystemConnectors:connector:TriggerCN
+connector def TriggerCN {
+    participants:
+        ~source : TriggerOPT;
+        ~destination : TriggerIPT;
+    flows:
+        PresenceState from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:PlateReadingCN
+connector def PlateReadingCN {
+    participants:
+        ~source : ReadingOPT;
+        ~destination : PlateIPT;
+    flows:
+        PlateReading from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:GateCommandCN
+connector def GateCommandCN {
+    participants:
+        ~source : GateCommandOPT;
+        ~destination : CommandIPT;
+    flows:
+        GateCommand from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:GateStateCN
+connector def GateStateCN {
+    participants:
+        ~source : StateOPT;
+        ~destination : GateStateIPT;
+    flows:
+        GateState from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:AccessEventCN
+connector def AccessEventCN {
+    participants:
+        ~source : AccessEventOPT;
+        ~destination : AccessEventIPT;
+    flows:
+        AccessEvent from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:AccessDecisionCN
+connector def AccessDecisionCN {
+    participants:
+        ~source : AccessDecisionOPT;
+        ~destination : AccessDecisionIPT;
+    flows:
+        AccessDecision from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:PlateQueryCN
+connector def PlateQueryCN {
+    participants:
+        ~source : PlateQueryOPT;
+        ~destination : PlateQueryIPT;
+    flows:
+        Plate from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:ChargeCN
+connector def ChargeCN {
+    participants:
+        ~source : ChargeOPT;
+        ~destination : ChargeIPT;
+    flows:
+        Charge from source to destination;
+}
+
+
+// sysadl-studio:structural:ParkingSystemConnectors:connector:PaymentCN
+connector def PaymentCN {
+    participants:
+        ~source : PaymentOPT;
+        ~destination : PaymentIPT;
+    flows:
+        Payment from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:ConfirmedPaymentCN
+connector def ConfirmedPaymentCN {
+    participants:
+        ~source : ConfirmedPaymentOPT;
+        ~destination : ConfirmedPaymentIPT;
+    flows:
+        Payment from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:StayCN
+connector def StayCN {
+    participants:
+        ~source : StayOPT;
+        ~destination : StayIPT;
+    flows:
+        StayQuery from source to destination;
+}
+
+
+// sysadl-studio:structural:ParkingSystemConnectors:connector:OccupancyCN
+connector def OccupancyCN {
+    participants:
+        ~source : OccupancyOPT;
+        ~destination : OccupancyIPT;
+    flows:
+        Occupancy from source to destination;
+}
+// sysadl-studio:structural:ParkingSystemConnectors:connector:ConfigCN
+connector def ConfigCN {
+    participants:
+        ~source : ConfigOPT;
+        ~destination : ConfigIPT;
+    flows:
+        SystemConfig from source to destination;
+}
+
+// sysadl-studio:structural:ParkingSystemConnectors:connector:PresenceSignalCN
+connector def PresenceSignalCN {
+    participants:
+        ~source : PresenceOPT;
+        ~destination : PresenceIPT;
+    flows:
+        PresenceState from source to destination;
+}
+
+
+// sysadl-studio:structural:ParkingSystemConnectors:connector:FoundRecordCN
+connector def FoundRecordCN {
+    participants:
+        ~FoundRecordOPT : FoundRecordOPT;
+        ~destination : FoundRecordIPT;
+    flows:
+        ParkingSession from FoundRecordOPT to destination;
+}
+
+
+// sysadl-studio:structural:ParkingSystemConnectors:connector:PixQrCodeCN
+connector def PixQrCodeCN {
+    participants:
+        ~source : PixQrCodeOPT;
+        ~destination : PixQrCodeIPT;
+    flows:
+        PixQrCode from source to destination;
+}
+}
+
+// =====================================================================
+// 5. COMPONENTES (BDD) e CONFIGURACOES (IBD)
+// =====================================================================
+package ParkingSystemComponents {
+    import SysADL.types;
+    import ParkingSystemConnectors;
+    import ParkingSystemPorts;
+
+// ---------- 5.1 Hardware de borda (boundary) ----------
+// sysadl-studio:structural:ParkingSystemComponents:component:InductiveLoopDetectorCP
+boundary component def InductiveLoopDetectorCP {
+    ports:
+        presence : PresenceOPT;
+}
+
+// sysadl-studio:structural:ParkingSystemComponents:component:BarrierGateCP
+boundary component def BarrierGateCP {
+    ports:
+        command : CommandIPT;
+        state : StateOPT;
+}
+
+
+// sysadl-studio:structural:ParkingSystemComponents:component:AdminWorkstationCP
+boundary component def AdminWorkstationCP {
+    ports:
+        capacityConfig : ConfigOPT;
+        rateConfig : ConfigOPT;
+}
+
+  // ---------- 5.2 Controlador da faixa (CLP) ----------
+// sysadl-studio:structural:ParkingSystemComponents:component:LaneControllerCP
+component def LaneControllerCP {
+    ports:
+        presence : PresenceIPT;
+        plate : PlateIPT;
+        gateState : GateStateIPT;
+        accessDecision : AccessDecisionIPT;
+        safetyPresence : PresenceIPT;
+        trigger : TriggerOPT;
+        gateCommand : GateCommandOPT;
+        accessEvent : AccessEventOPT;
+}
+
+  // ---------- 5.3 Software do servidor ----------
+
+// sysadl-studio:structural:ParkingSystemComponents:component:TariffCalculatorCP
+component def TariffCalculatorCP {
+    ports:
+        stay : StayIPT;
+        systemConfig : ConfigIPT;
+        chargeToGateway : ChargeOPT;
+        chargeToStation : ChargeOPT;
+}
+// sysadl-studio:structural:ParkingSystemComponents:component:PaymentGatewayCP
+component def PaymentGatewayCP {
+    ports:
+        payment : PaymentIPT;
+        charge : ChargeIPT;
+        confirmedPayment : ConfirmedPaymentOPT;
+}
+// sysadl-studio:structural:ParkingSystemComponents:component:ParkingDatabaseCP
+component def ParkingDatabaseCP {
+    ports:
+        entryGranted : AccessEventIPT;
+        sessionQuery : PlateQueryIPT;
+        plateQuery : PlateQueryIPT;
+        confirmedPayment : ConfirmedPaymentIPT;
+        exitGranted : AccessEventIPT;
+        found : FoundRecordOPT;
+        stay : StayOPT;
+}
+
+  // ---------- 5.4 Composto: faixa de acesso ----------
+// sysadl-studio:structural:ParkingSystemComponents:component:AccessLaneCP
+component def AccessLaneCP {
+    ports:
+        accessDecision : AccessDecisionIPT;
+        accessEvent : AccessEventOPT;
+    configuration {
+        components:
+        presenceLoop : InductiveLoopDetectorCP {
+            using ports: presenceOPT : PresenceOPT;
+        }
+        plateCamera : LprCameraCP {
+            using ports: triggerIPT : TriggerIPT; reading : ReadingOPT;
+        }
+        barrierGate : BarrierGateCP {
+            using ports: command : CommandIPT; state : StateOPT;
+        }
+        laneController : LaneControllerCP {
+            using ports: presence : PresenceIPT; trigger : TriggerOPT; plate : PlateIPT; gateCommand : GateCommandOPT; gateState : GateStateIPT; accessEvent : AccessEventOPT; accessDecision : AccessDecisionIPT; safetyPresence : PresenceIPT;
+        }
+        safetyLoop : InductiveLoopDetectorCP {
+            using ports: presence_InductiveLoopDetectorCP : PresenceOPT;
+        }
+        connectors:
+        ca1 : PresenceSignalCN bindings presenceOPT = presence;
+        ca2 : TriggerCN bindings trigger = triggerIPT;
+        ca3 : PlateReadingCN bindings reading = plate;
+        ca4 : GateCommandCN bindings gateCommand = command;
+        ca5 : GateStateCN bindings state = gateState;
+        presenceSignal : PresenceSignalCN bindings presence_InductiveLoopDetectorCP = safetyPresence;
+        delegations:
+        accessDecision to accessDecision
+        accessEvent to accessEvent
+    }
+}
+
+  // ---------- 5.5 Composto: estacao de pagamento (pay-on-foot) ----------
+
+
+  // ---------- 5.6 Composto: servidor do estacionamento ----------
+// sysadl-studio:structural:ParkingSystemComponents:component:ParkingServerCP
+component def ParkingServerCP {
+    ports:
+        entryEvent : AccessEventIPT;
+        plateQuery : PlateQueryIPT;
+        payment : PaymentIPT;
+        capacityConfig : ConfigIPT;
+        exitEvent : AccessEventIPT;
+        rateConfig : ConfigIPT;
+        exitDecision : AccessDecisionOPT;
+        charge : ChargeOPT;
+        occupancy : OccupancyOPT;
+        entryDecision : AccessDecisionOPT;
+    configuration {
+        components:
+        accessControlManager : AccessControlManagerCP {
+            using ports: accessEvent : AccessEventIPT; accessDecision : AccessDecisionOPT; foundRecordIPT : FoundRecordIPT; occupancy : OccupancyIPT; sessionQuery_accessControlManager : PlateQueryOPT; exitEvent : AccessEventIPT; exitDecision : AccessDecisionOPT; entryGrantedToDatabase : AccessEventOPT; entryGrantedToCounter : AccessEventOPT; exitGrantedToDatabase : AccessEventOPT; exitGrantedToCounter : AccessEventOPT;
+        }
+        tariffCalculator : TariffCalculatorCP {
+            using ports: stay : StayIPT; systemConfig : ConfigIPT; chargeToGateway : ChargeOPT; chargeToStation : ChargeOPT;
+        }
+        paymentGateway : PaymentGatewayCP {
+            using ports: payment : PaymentIPT; confirmedPayment : ConfirmedPaymentOPT; charge_paymentGateway : ChargeIPT;
+        }
+        parkingDatabase12 : ParkingDatabaseCP {
+            using ports: foundRecordOPT : FoundRecordOPT; sessionQuery_parkingDatabase : PlateQueryIPT; plateQuery : PlateQueryIPT; confirmedPayment_parkingDatabase : ConfirmedPaymentIPT; stay_parkingDatabase : StayOPT; entryGranted_parkingDatabase : AccessEventIPT; exitGranted_parkingDatabase : AccessEventIPT;
+        }
+        OccupancyCounterCP : OccupancyCounterCP {
+            using ports: config : ConfigIPT; occupancyToManager : OccupancyOPT; occupancyToSign : OccupancyOPT; entryGranted_OccupancyCounterCP : AccessEventIPT; exitGranted_OccupancyCounterCP : AccessEventIPT;
+        }
+        connectors:
+        cv1 : PlateQueryCN bindings sessionQuery_accessControlManager = sessionQuery_parkingDatabase;
+        cv5 : OccupancyCN bindings occupancyToManager = occupancy;
+        cv6 : StayCN bindings stay_parkingDatabase = stay;
+        cv7 : ChargeCN bindings chargeToGateway = charge_paymentGateway;
+        cv8 : ConfirmedPaymentCN bindings confirmedPayment = confirmedPayment_parkingDatabase;
+        cv2 : FoundRecordCN bindings foundRecordOPT = foundRecordIPT;
+        cv11 : AccessEventCN bindings entryGrantedToDatabase = entryGranted_parkingDatabase;
+        cv12 : AccessEventCN bindings exitGrantedToDatabase = exitGranted_parkingDatabase;
+        cv13 : AccessEventCN bindings entryGrantedToCounter = entryGranted_OccupancyCounterCP;
+        cv14 : AccessEventCN bindings exitGrantedToCounter = exitGranted_OccupancyCounterCP;
+        delegations:
+        accessEvent to entryEvent
+        exitEvent to exitEvent
+        exitDecision to exitDecision
+        accessDecision to entryDecision
+        plateQuery to plateQuery
+        chargeToStation to charge
+        payment to payment
+        occupancyToSign to occupancy
+        systemConfig to rateConfig
+        config to capacityConfig
+    }
+}
+
+  // ---------- 5.7 Sistema completo ----------
+// sysadl-studio:structural:ParkingSystemComponents:component:ParkingSystem
+component def ParkingSystem {
+    configuration {
+        components:
+        parkingServer : ParkingServerCP {
+            using ports: entryEvent : AccessEventIPT; exitDecision : AccessDecisionOPT; plateQuery : PlateQueryIPT; chargeOPT : ChargeOPT; payment : PaymentIPT; occupancyOPT : OccupancyOPT; config : ConfigIPT; exitEvent : AccessEventIPT; rateConfig : ConfigIPT; entryDecision : AccessDecisionOPT;
+        }
+        paymentStation : PayOnFootStationCP {
+            using ports: plateOPT : PlateQueryOPT; charge : ChargeIPT; paymentOPT : PaymentOPT;
+        }
+        entryLane : AccessLaneCP {
+            using ports: acessEvent : AccessEventOPT; laneEntryaccessDecision : AccessDecisionIPT;
+        }
+        exitLane : AccessLaneCP {
+            using ports: laneExitAcessEventOut : AccessEventOPT; laneExitaccessDecision : AccessDecisionIPT;
+        }
+        vacancySign : LedVacancySignCP {
+            using ports: occupancy : OccupancyIPT;
+        }
+        adminWorkstation : AdminWorkstationCP {
+            using ports: capacityConfig_adminWorkstation : ConfigOPT; rateConfig_adminWorkstation : ConfigOPT;
+        }
+        connectors:
+        accessEvent : AccessEventCN bindings acessEvent = entryEvent, laneExitAcessEventOut = exitEvent;
+        accessDecision : AccessDecisionCN bindings entryDecision = laneEntryaccessDecision, exitDecision = laneExitaccessDecision;
+        occupancy : OccupancyCN bindings occupancyOPT = occupancy;
+        config : ConfigCN bindings capacityConfig_adminWorkstation = config, rateConfig_adminWorkstation = rateConfig;
+        plateQuery : PlateQueryCN bindings plateOPT = plateQuery;
+        payment : PaymentCN bindings paymentOPT = payment;
+        charge : ChargeCN bindings chargeOPT = charge;
+    }
+}
+
+// sysadl-studio:structural:ParkingSystemComponents:component:LprCameraCP
+boundary component def LprCameraCP {
+    ports:
+        trigger : TriggerIPT;
+        reading : ReadingOPT;
+}
+
+// sysadl-studio:structural:ParkingSystemComponents:component:LedVacancySignCP
+boundary component def LedVacancySignCP {
+    ports:
+        occupancy : OccupancyIPT;
+}
+
+// sysadl-studio:structural:ParkingSystemComponents:component:EmvCardTerminalCP
+boundary component def EmvCardTerminalCP {
+    ports:
+        order : ChargeIPT;
+        result : PaymentOPT;
+}
+
+
+// sysadl-studio:structural:ParkingSystemComponents:component:PayOnFootStationCP
+component def PayOnFootStationCP {
+    ports:
+        charge : ChargeIPT;
+        plate : PlateQueryOPT;
+        payment : PaymentOPT;
+    configuration {
+        components:
+        touchscreen : TouchscreenCP {
+            using ports: plate : PlateQueryOPT; charge : ChargeIPT; cardOrder : ChargeOPT; cardResult : PaymentIPT; pixOrder : ChargeOPT; payment : PaymentOPT; pixQr : PixQrCodeIPT; pixResult : PaymentIPT;
+        }
+        EmvCardTerminalCP : EmvCardTerminalCP {
+            using ports: order : ChargeIPT; result : PaymentOPT;
+        }
+        PixQrCodeModuleCP : PixQrCodeModuleCP {
+            using ports: order_PixQrCodeModuleCP : ChargeIPT; qrCode : PixQrCodeOPT; result_PixQrCodeModuleCP : PaymentOPT;
+        }
+        connectors:
+        cp1 : ChargeCN bindings cardOrder = order;
+        cp2 : ChargeCN bindings pixOrder = order_PixQrCodeModuleCP;
+        cp3 : PaymentCN bindings result = cardResult;
+        cp4 : PixQrCodeCN bindings qrCode = pixQr;
+        cp5 : PaymentCN bindings result_PixQrCodeModuleCP = pixResult;
+        delegations:
+        charge to charge
+        plate to plate
+        payment to payment
+    }
+}
+
+
+// sysadl-studio:structural:ParkingSystemComponents:component:PixQrCodeModuleCP
+component def PixQrCodeModuleCP {
+    ports:
+        order : ChargeIPT;
+        qrCode : PixQrCodeOPT;
+        result : PaymentOPT;
+}
+
+
+// sysadl-studio:structural:ParkingSystemComponents:component:OccupancyCounterCP
+component def OccupancyCounterCP {
+    ports:
+        config : ConfigIPT;
+        entryGranted : AccessEventIPT;
+        exitGranted : AccessEventIPT;
+        occupancyToManager : OccupancyOPT;
+        occupancyToSign : OccupancyOPT;
+}
+
+// sysadl-studio:structural:ParkingSystemComponents:component:TouchscreenCP
+boundary component def TouchscreenCP {
+    ports:
+        charge : ChargeIPT;
+        cardResult : PaymentIPT;
+        pixQr : PixQrCodeIPT;
+        pixResult : PaymentIPT;
+        plate : PlateQueryOPT;
+        cardOrder : ChargeOPT;
+        pixOrder : ChargeOPT;
+        payment : PaymentOPT;
+}
+
+// sysadl-studio:structural:ParkingSystemComponents:component:AccessControlManagerCP
+component def AccessControlManagerCP {
+    ports:
+        entryEvent : AccessEventIPT;
+        occupancy : OccupancyIPT;
+        foundRecord : FoundRecordIPT;
+        exitEvent : AccessEventIPT;
+        sessionQuery : PlateQueryOPT;
+        entryGrantedToDatabase : AccessEventOPT;
+        entryDecision : AccessDecisionOPT;
+        exitDecision : AccessDecisionOPT;
+        entryGrantedToCounter : AccessEventOPT;
+        exitGrantedToDatabase : AccessEventOPT;
+        exitGrantedToCounter : AccessEventOPT;
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:DetectVehiclePresenceAC
+activity def DetectVehiclePresenceAC : ( presence : PresenceState ) {
+    constraint : post-condition Constraint1
+    delegate presence to p1
+    body {
+        actions : sv : SenseVehicleAN { }
+        delegate presence to sv
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ReadPlateAC
+activity def ReadPlateAC ( trigger : PresenceState ) : ( reading : PlateReading ) {
+    body {
+        actions : rp : RecognizePlateAN { using pins : trigger : PresenceState ; }
+        delegate trigger to trigger
+        delegate reading to rp
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:MoveBarrierAC
+activity def MoveBarrierAC ( command : GateCommand ) : ( state : GateState ) {
+    body {
+        actions : mb : MoveBarrierAN { using pins : command : GateCommand ; }
+        delegate command to command
+        delegate state to mb
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ControlLaneAC
+activity def ControlLaneAC ( presence : PresenceState ) ( plate : PlateReading ) ( gateState : GateState ) ( accessDecision : AccessDecision ) ( safetyPresence : PresenceState ) : ( trigger : PresenceState, gateCommand : GateCommand, accessEvent : AccessEvent ) {
+    body {
+        actions : tc : TriggerCameraAN { using pins : presence : PresenceState ; }
+                  bae : BuildAccessEventAN { using pins : plate : PlateReading ; }
+                  cb : CommandBarrierAN { using pins : accessDecision : AccessDecision ; gateState : GateState ; presence_cb : PresenceState ; }
+        delegate presence to presence
+        delegate trigger to tc
+        delegate plate to plate
+        delegate accessEvent to bae
+        delegate gateState to gateState
+        delegate accessDecision to accessDecision
+        delegate safetyPresence to presence_cb
+        delegate gateCommand to cb
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:OperateTerminalAC
+activity def OperateTerminalAC ( charge : Charge ) ( pixQr : PixQrCode ) ( cardResult : Payment ) ( pixResult : Payment ) : ( plate : Plate, cardOrder : Charge, pixOrder : Charge, payment : Payment ) {
+    body {
+        actions : rp : TypePlateAN { }
+                  rc : ReceiveChargeAN { using pins : p15 : Charge ; }
+                  oc : OrderCardAN { using pins : p16 : Charge ; }
+                  op : OrderPixAN { using pins : p17 : Charge ; }
+                  sqc : ShowQrCodeAN { using pins : p18 : PixQrCode ; }
+                  fp : ForwardPaymentAN { using pins : p28 : Payment ; p29 : Payment ; }
+        delegate plate to rp
+        delegate charge to p15
+        flow from rc to p16
+        flow from rc to p17
+        delegate pixQr to p18
+        delegate payment to fp
+        delegate cardOrder to oc
+        delegate cardResult to p28
+        delegate pixResult to p29
+        delegate pixOrder to op
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ProcessCardPaymentAC
+activity def ProcessCardPaymentAC ( order : Charge ) : ( result : Payment ) {
+    body {
+        actions : cc : ChargeCardAN { using pins : p33 : Charge ; }
+        delegate order to p33
+        delegate result to cc
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ProcessPixPaymentAC
+activity def ProcessPixPaymentAC ( order : Charge ) : ( qrCode : PixQrCode, result : Payment ) {
+    body {
+        actions : rpo : ReceivePixOrderAN { using pins : p33 : Charge ; }
+                  gqc : GenerateQrCodeAN { using pins : p34 : Charge ; }
+                  cp : ConfirmPixAN { using pins : p35 : Charge ; }
+        delegate qrCode to gqc
+        delegate order to p33
+        flow from rpo to p34
+        flow from rpo to p35
+        delegate result to cp
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ControlAccessAC
+activity def ControlAccessAC ( entryEvent : AccessEvent ) ( exitEvent : AccessEvent ) ( occupancy : Occupancy ) ( foundRecord : ParkingSession ) : ( entryDecision : AccessDecision, exitDecision : AccessDecision, sessionQuery : Plate, grantedToDatabase : AccessEvent, grantedToCounter : AccessEvent ) {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:CountOccupancyAC
+activity def CountOccupancyAC ( config : SystemConfig ) ( accessGranted : AccessEvent ) : ( occupancyToManager : Occupancy, occupancyToSign : Occupancy ) {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:StoreSessionsAC
+activity def StoreSessionsAC ( accessGranted : AccessEvent ) ( sessionQuery : Plate ) ( plateQuery : Plate ) ( confirmedPayment : Payment ) : ( found : ParkingSession, stay : StayQuery ) {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:CalculateTariffAC
+activity def CalculateTariffAC ( stay : StayQuery ) ( systemConfig : SystemConfig ) : ( chargeToGateway : Charge, chargeToStation : Charge ) {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ConfirmPaymentAC
+activity def ConfirmPaymentAC ( charge : Charge ) ( payment : Payment ) : ( confirmedPayment : Payment ) {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ShowVacanciesAC
+activity def ShowVacanciesAC ( occupancy : Occupancy ) {
+    body {
+        actions : sv : ShowVacanciesAN { using pins : occupancy39 : Occupancy ; }
+        delegate occupancy to occupancy39
+    }
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:activity:ConfigureSystemAC
+activity def ConfigureSystemAC : ( capacityConfig : SystemConfig, rateConfig : SystemConfig ) {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:SenseVehicleAN
+action def SenseVehicleAN ( ) : PresenceState {
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:RecognizePlateAN
+action def RecognizePlateAN ( trigger : PresenceState ) : PlateReading {
+    constraint : post-condition Constraint3 pre-condition Constraint2
+    delegate trigger to p3
+    delegate RecognizePlateAN to p3
+    delegate RecognizePlateAN to p4
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:MoveBarrierAN
+action def MoveBarrierAN ( command : GateCommand ) : GateState {
+    constraint : post-condition Constraint4
+    delegate command to p4
+    delegate MoveBarrierAN to p5
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:TriggerCameraAN
+action def TriggerCameraAN ( presence : PresenceState ) : PresenceState {
+    constraint : pre-condition Constraint5 post-condition Constraint6
+    delegate presence to p6
+    delegate TriggerCameraAN to p7
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:BuildAccessEventAN
+action def BuildAccessEventAN ( plate : PlateReading ) : AccessEvent {
+    constraint : post-condition Constraint7
+    delegate plate to p8
+    delegate BuildAccessEventAN to p9
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:CommandBarrierAN
+action def CommandBarrierAN ( accessDecision : AccessDecision, gateState : GateState, presence : PresenceState ) : GateCommand {
+    constraint : post-condition Constraint8
+    delegate accessDecision to p10
+    delegate gateState to p11
+    delegate presence to p12
+    delegate CommandBarrierAN to p13
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint1
+constraint Constraint1 ( ) : ( p1 : PresenceState ) {
+    equation = p1 == VehiclePresence::VehiclePresent or p1 == VehiclePresence::Clear
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint3
+constraint Constraint3 ( ) : ( p3 : PlateReading ) {
+    equation = p3::Plate
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint2
+constraint Constraint2 ( p2 : PresenceState ) {
+    equation = p2 == PresenceState::VehiclePresent
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint4
+constraint Constraint4 ( p4 : GateCommand ) : ( p5 : GateState ) {
+    equation = p5 == (p4 == GateCommand::Open ? GateState::Opened : GateState::Closed)
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint5
+constraint Constraint5 ( p6 : PresenceState ) {
+    equation = p6 == PresenceState::VehiclePresent
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint6
+constraint Constraint6 ( ) : ( p7 : PresenceState ) {
+    equation = p7 == PresenceState::VehiclePresent
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint7
+constraint Constraint7 ( p8 : PlateReading ) : ( p9 : AccessEvent ) {
+    equation = p9.plate == p8.plate and p9.time == p8.time
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint8
+constraint Constraint8 ( p10 : AccessDecision, p11 : GateState, p12 : PresenceState ) : ( p13 : GateCommand ) {
+    equation = (p10.result == AccessResult::Authorized implies p13 == GateCommand::Open) and ((p11 == GateState::Opened and p12 == PresenceState::Clear) implies p13 == GateCommand::Close)
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:TypePlateAN
+action def TypePlateAN ( ) : Plate {
+    constraint : post-condition Constraint9
+    delegate TypePlateAN to p14
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint9
+constraint Constraint9 ( ) : ( p14 : Plate ) {
+    equation = p14::Plate
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ReceiveChargeAN
+action def ReceiveChargeAN ( p15 : Charge ) : Charge {
+    constraint : post-condition Constraint10
+    delegate p15 to p20
+    delegate ReceiveChargeAN to p21
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:OrderCardAN
+action def OrderCardAN ( p16 : Charge ) : Charge {
+    constraint : post-condition Constraint11
+    delegate p16 to p22
+    delegate OrderCardAN to p23
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:OrderPixAN
+action def OrderPixAN ( p17 : Charge ) : Charge {
+    constraint : post-condition Constraint12
+    delegate p17 to p24
+    delegate OrderPixAN to p25
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ShowQrCodeAN
+action def ShowQrCodeAN ( p18 : PixQrCode ) : PayloadQRCode {
+    constraint : post-condition Constraint13
+    delegate p18 to p26
+    delegate ShowQrCodeAN to p27
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint10
+constraint Constraint10 ( p20 : Charge ) : ( p21 : Charge ) {
+    equation = p20 == p21
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint11
+constraint Constraint11 ( p22 : Charge ) : ( p23 : Charge ) {
+    equation = p22 == p23
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint12
+constraint Constraint12 ( p24 : Charge ) : ( p25 : Charge ) {
+    equation = p24 == p25
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint13
+constraint Constraint13 ( p26 : PixQrCode ) : ( p27 : PayloadQRCode ) {
+    equation = p27 == p26.payload
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ForwardPaymentAN
+action def ForwardPaymentAN ( p28 : Payment, p29 : Payment ) : Payment {
+    constraint : post-condition Constraint14
+    delegate p28 to p30
+    delegate p29 to p31
+    delegate ForwardPaymentAN to p32
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint14
+constraint Constraint14 ( p30 : Payment, p31 : Payment ) : ( p32 : Payment ) {
+    equation = (p32 == p30 or p32 == p31)
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ChargeCardAN
+action def ChargeCardAN ( p33 : Charge ) : Payment {
+    constraint : post-condition Constraint15
+    delegate p33 to order35
+    delegate ChargeCardAN to result35
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ReceivePixOrderAN
+action def ReceivePixOrderAN ( p33 : Charge ) : Charge {
+    constraint : post-condition Constraint16
+    delegate p33 to order36
+    delegate ReceivePixOrderAN to charge36
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:GenerateQrCodeAN
+action def GenerateQrCodeAN ( p34 : Charge ) : PixQrCode {
+    constraint : post-condition Constraint17
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ConfirmPixAN
+action def ConfirmPixAN ( p35 : Charge ) : Payment {
+    constraint : post-condition Constraint18
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint15
+constraint Constraint15 ( order35 : Charge ) : ( result35 : Payment ) {
+    equation = (result35.plate == order35.plate and result.amount == order35.amount and (result35.status == PaymentStatus::Approved or result35.status == PaymentStatus::Denied))
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint16
+constraint Constraint16 ( order36 : Charge ) : ( charge36 : Charge ) {
+    equation = charge36 == order36
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint17
+constraint Constraint17 ( charge37 : Charge ) : ( qrCode37 : PixQrCode ) {
+    equation = (qrCode37.plate == charge37.plate and qrCode.amount == charge37.amount and qrCode37.payload != "")
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint18
+constraint Constraint18 ( charge38 : Charge ) : ( result38 : Payment ) {
+    equation = (result38.plate == charge38.plate and result38.amount == charge38.amount and result38.status == PaymentStatus::Approved)
+}
+
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:action:ShowVacanciesAN
+action def ShowVacanciesAN ( occupancy39 : Occupancy ) : Capacity {
+    constraint : post-condition Constraint19
+}
+
+// sysadl-studio:behavioral:ParkingSystemComponents_Behavior:constraint:Constraint19
+constraint Constraint19 ( occupancy40 : Occupancy ) : ( displayed40 : Capacity ) {
+    equation = displayed40 == occupancy.available40
+}
+}
+
